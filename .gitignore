@@ -1,0 +1,7 @@
+*.log
+*.txt
+!README.md
+.vscode/
+node_modules/
+target/
+.env
