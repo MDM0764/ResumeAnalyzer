@@ -5,3 +5,11 @@
 node_modules/
 target/
 .env
+
+# AWS CDK
+infra/cdk.out/
+infra/cdk.context.json
+infra/*.env
+
+# Build output
+dist/
