@@ -9,10 +9,18 @@ const ChatPage = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
   const analysis = location.state?.analysis;
-  const modelName = location.state?.modelName || "Gemini";
+  const modelName = location.state?.modelName || "Deepseek";
   const conversationId = location.state?.conversationId;
+  const storageKey = conversationId ? `chat_messages_${conversationId}` : "chat_messages";
   const [inputMsg, setInputMsg] = useState("");
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [placeholderPrompts, setPlaceholderPrompts] = useState([
     "Prepare for an interview based on the resume and job Description",
@@ -36,36 +44,24 @@ const ChatPage = (props) => {
     }
   }, [analysis, props]);
 
-  // Load saved messages from localStorage on mount
+  // Persist messages under a per-conversation key whenever they change
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('chat_messages');
-      if (saved) setMessages(JSON.parse(saved));
-    } catch (err) {
-      console.error('Failed to load messages', err);
-    }
-  }, []);
-
-  // Persist messages to localStorage whenever they change
-  useEffect(() => {
-    try {
-      localStorage.setItem('chat_messages', JSON.stringify(messages));
+      localStorage.setItem(storageKey, JSON.stringify(messages));
     } catch (err) {
       console.error('Failed to save messages', err);
     }
-  }, [messages]);
+  }, [messages, storageKey]);
 
   // AI response handler
   const sendMessageToAI = async (text) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/v1/chat/${modelName}`, { message: text, conversationId });
+      const response = await axios.post(
+        `${API_BASE_URL}/v1/chat/${modelName}`,
+        { message: text, conversationId, history: messages.slice(-10) },
+        { timeout: 60000 }
+      );
       return response;
-      
-      // Simulated response for now
-      // await new Promise(resolve => setTimeout(resolve, 600));
-      // return {
-      //   data: "I'm ready to assist. However, it appears that you haven't shared a resume with me yet. Please go ahead and share the resume you'd like me to summarize, or let me know if there's anything else I can help you with!"
-      // };
     } catch (error) {
       console.error("Error sending message:", error);
       return { data: "Sorry, I encountered an error. Please try again." };
@@ -89,7 +85,7 @@ const ChatPage = (props) => {
       
       // Add bot message
       setMessages(prev => [...prev, { sender: "bot", text: response.data }]);
-    } catch (error) {
+    } catch {
       setMessages(prev => [...prev, { sender: "bot", text: "Sorry, something went wrong." }]);
     } finally {
       setIsLoading(false);
@@ -105,7 +101,7 @@ const ChatPage = (props) => {
   const clearChat = () => {
     if (window.confirm("Clear all messages?")) {
       setMessages([]);
-      localStorage.removeItem('chat_messages');
+      localStorage.removeItem(storageKey);
     }
   };
 
@@ -122,7 +118,7 @@ const ChatPage = (props) => {
               {showDashboard ? 'Hide Dashboard' : 'Show Dashboard'}
             </button>
             <h1>Resume Analyzer</h1>
-            <button className="bi bi-moon border rounded-circle p-2"
+            <button className="border rounded-circle p-2"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             >
               {theme === "dark" ? "☀️" : "🌙"}
@@ -255,7 +251,18 @@ const ChatPage = (props) => {
 
             {/* Reset Button */}
             <div className="mt-2">
-              <button className="btn btn-sm btn-secondary" onClick={async () =>{   await axios.post(`${API_BASE_URL}/v1/clear/${modelName}`, { conversationId }); navigate('/')}}>
+              <button
+                className="btn btn-sm btn-secondary"
+                onClick={async () => {
+                  try {
+                    await axios.post(`${API_BASE_URL}/v1/clear/${modelName}`, { conversationId });
+                  } catch (err) {
+                    console.error("Failed to clear chat history:", err);
+                  }
+                  localStorage.removeItem(storageKey);
+                  navigate("/");
+                }}
+              >
                 ← Back to Upload
               </button>
                {messages.length > 0 && (
