@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+#
+# Lambda container image: Spring Boot fat jar + AWS Lambda Web Adapter (LWA) 1.1.0.
+# The build stage runs on the native build platform (no emulation); only the runtime
+# layer is built for the target architecture (linux/arm64).
+#
+# Build from this directory:
+#   docker buildx build --platform linux/arm64 --provenance=false --sbom=false \
+#     -f Dockerfile.lambda -t resume-analyzer-api:local --load .
+# Add --push -t <ecr-repo>:<tag> instead of --load to publish.
+
+# ---- build stage (native platform) ----
+FROM --platform=$BUILDPLATFORM maven:3.9.9-eclipse-temurin-21 AS build
+
+WORKDIR /build
+
+# Cache dependencies separately from source changes
+COPY pom.xml ./
+RUN mvn -B -q dependency:go-offline
+
+COPY src src
+RUN mvn -B -q -DskipTests package
+
+# ---- runtime stage (target platform; defaults to the build target) ----
+FROM public.ecr.aws/lambda/java:21
+
+# LWA extension: proxies Lambda invocations to the app over localhost.
+# It also ships the Runtime Interface Client, so no handler class is needed.
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
+
+COPY --from=build /build/target/ResumeAnalyzer-*.jar ${LAMBDA_TASK_ROOT}/app.jar
+
+# Lambda allows only ~10s of init time with burst CPU. Spring Boot needs more, so let
+# the adapter report init complete and finish booting during the first request instead
+# of being restarted. (Ignored under SnapStart / provisioned concurrency.)
+ENV AWS_LWA_PORT=8080 \
+    AWS_LWA_READINESS_CHECK_PATH=/actuator/health \
+    AWS_LWA_READINESS_CHECK_TIMEOUT_SECONDS=30 \
+    AWS_LWA_ASYNC_INIT=true
+
+# AWS-managed base images ship an entrypoint that expects a handler argument, so we
+# must override ENTRYPOINT (not just CMD) to start the Spring Boot app directly.
+ENTRYPOINT ["java", "-XX:+TieredCompilation", "-XX:TieredStopAtLevel=1", "-Xmx1024m", "-jar", "app.jar"]
