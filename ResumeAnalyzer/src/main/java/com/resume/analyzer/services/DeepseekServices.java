@@ -34,7 +34,7 @@ public class DeepseekServices extends AbstractProviderService implements Deepsee
 
 	@Override
 	public Map<String, Object> analyze(MultipartFile multipartFile, String jobDesc) {
-		return super.analyzeSynchronous(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
+		return super.analyze(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
 	}
 
 	@Override
