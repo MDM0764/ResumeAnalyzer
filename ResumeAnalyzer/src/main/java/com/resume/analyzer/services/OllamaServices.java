@@ -1,7 +1,12 @@
 package com.resume.analyzer.services;
 
-import java.util.Map;
+import static com.resume.analyzer.utilities.Prompts.DEEPSEEK_RESUME_ANALYSIS_PROMPT;
+import static com.resume.analyzer.utilities.Prompts.DEEPSEEK_RESUME_REWRITE_PROMPT;
 
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -18,25 +23,29 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @RestController
-public class OllamaServices implements OllamaInterface {
+public class OllamaServices extends AbstractProviderService implements OllamaInterface {
+
+	protected OllamaServices(ChatClient chatClient, ExecutorService executor) {
+		super(chatClient, executor);
+	}
 
 	@Override
 	public String chat(Map<String, Object> body) {
-		throw unavailable();
+		return super.chat(body);
 	}
 
 	@Override
 	public Map<String, Object> analyze(MultipartFile multipartFile, String jobDesc) {
-		throw unavailable();
+		return super.analyzeSynchronous(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
 	}
 
 	@Override
 	public void clear(Map<String, Object> body) {
-		throw unavailable();
+		super.clear(body);
 	}
 
 	private ApiException unavailable() {
-		log.warn("Ollama endpoint invoked, but Ollama is not available in this deployment");
+//		log.warn("Ollama endpoint invoked, but Ollama is not available in this deployment");
 		return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
 				"Ollama is not available, please use other options.");
 	}

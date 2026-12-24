@@ -29,7 +29,7 @@ public class GeminiServices extends AbstractProviderService implements GeminiInt
 
 	@Override
 	public Map<String, Object> analyze(MultipartFile multipartFile, String jobDesc) {
-		return super.analyze(multipartFile, jobDesc, GEMINI_RESUME_ANALYSIS_PROMPT, GEMINI_RESUME_REWRITE_PROMPT);
+		return super.analyzeSynchronous(multipartFile, jobDesc, GEMINI_RESUME_ANALYSIS_PROMPT, GEMINI_RESUME_REWRITE_PROMPT);
 	}
 
 	@Override

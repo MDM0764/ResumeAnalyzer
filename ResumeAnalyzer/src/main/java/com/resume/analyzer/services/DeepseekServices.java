@@ -18,7 +18,12 @@ import com.resume.analyzer.controller.DeepseekInterface;
 @ConditionalOnExpression("'${spring.ai.deepseek.api-key:}'.trim().length() > 0")
 public class DeepseekServices extends AbstractProviderService implements DeepseekInterface {
 
-	public DeepseekServices(@Qualifier("deepseek") ChatClient chatClient, ExecutorService executor) {
+//	 Use when using pro model
+//	public DeepseekServices(@Qualifier("deepseek") ChatClient chatClient, ExecutorService executor) {
+//		super(chatClient, executor);
+//	}
+	
+	public DeepseekServices(@Qualifier("openrouter") ChatClient chatClient, ExecutorService executor) {
 		super(chatClient, executor);
 	}
 
@@ -29,7 +34,7 @@ public class DeepseekServices extends AbstractProviderService implements Deepsee
 
 	@Override
 	public Map<String, Object> analyze(MultipartFile multipartFile, String jobDesc) {
-		return super.analyze(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
+		return super.analyzeSynchronous(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
 	}
 
 	@Override

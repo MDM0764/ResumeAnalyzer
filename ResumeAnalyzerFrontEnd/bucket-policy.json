@@ -1,0 +1,20 @@
+﻿{
+    "Version":  "2008-10-17",
+    "Statement":  [
+                      {
+                          "Action":  "s3:GetObject",
+                          "Condition":  {
+                                            "ArnLike":  {
+                                                            "AWS:SourceArn":  "arn:aws:cloudfront::391713637809:distribution/E3IWWWVKJB0NJY"
+                                                        }
+                                        },
+                          "Principal":  {
+                                            "Service":  "cloudfront.amazonaws.com"
+                                        },
+                          "Resource":  "arn:aws:s3:::resume-project-s3/*",
+                          "Effect":  "Allow",
+                          "Sid":  "AllowCloudFrontServicePrincipal"
+                      }
+                  ],
+    "Id":  "PolicyForCloudFrontPrivateContent"
+}

@@ -14,7 +14,9 @@ import java.util.concurrent.TimeoutException;
 import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.resume.analyzer.web.ApiException;
@@ -37,10 +39,13 @@ public abstract class AbstractProviderService {
 
 	protected final ChatClient chatClient;
 	protected final ExecutorService executor;
+	
+	private final InMemoryChatMemoryRepository chatMemory;
 
 	protected AbstractProviderService(ChatClient chatClient, ExecutorService executor) {
 		this.chatClient = chatClient;
 		this.executor = executor;
+		this.chatMemory = new InMemoryChatMemoryRepository();
 	}
 
 	protected String chat(Map<String, Object> body) {
@@ -56,6 +61,7 @@ public abstract class AbstractProviderService {
 		return awaitContent(future);
 	}
 
+	@Deprecated // Use when using PRO API Keys
 	protected Map<String, Object> analyze(MultipartFile file, String jobDescription, String analysisPromptTemplate,
 			String rewritePromptTemplate) {
 		validateAnalyzeRequest(file, jobDescription);
@@ -71,12 +77,40 @@ public abstract class AbstractProviderService {
 		result.put("conversationId", UUID.randomUUID().toString());
 		return result;
 	}
+	
+	protected Map<String, Object> analyzeSynchronous(MultipartFile file, String jobDescription, String analysisPromptTemplate,
+			String rewritePromptTemplate) {
+		validateAnalyzeRequest(file, jobDescription);
+		String resumeText = extractText(file);
+		String analysisPrompt = fill(analysisPromptTemplate, jobDescription, resumeText);
+		String rewritePrompt = fill(rewritePromptTemplate, jobDescription, resumeText);
+
+		Map<String, Object> result = new ConcurrentHashMap<>();
+		Future<?> analysisFuture = executor.submit(() -> result.put("HonestReview", callProvider(analysisPrompt)));
+		awaitContent(analysisFuture);
+		Future<?> rewriteFuture = executor.submit(() -> result.put("Suggestions", callProvider(rewritePrompt)));
+		awaitContent(rewriteFuture);
+
+		result.put("conversationId", UUID.randomUUID().toString());
+		return result;
+	}
 
 	protected void clear(Map<String, Object> body) {
 		// History lives on the client now, so there is nothing to clear server-side.
+		try {
+			System.out.println("Started Time in Milliseconds: " + System.currentTimeMillis());
+			List<String> convorsations = chatMemory.findConversationIds();
+			convorsations.forEach(x -> chatMemory.deleteByConversationId(x));
+			System.out.println("Ended : " + System.currentTimeMillis());
+		} catch (ResourceAccessException e) { // TODO: handle exception
+			e.printStackTrace();
+
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
 	}
 
-	private String callProvider(String prompt) {
+	protected String callProvider(String prompt) {
 		String content = chatClient.prompt().user(prompt).call().content();
 		if (content == null || content.isBlank()) {
 			throw new ApiException(HttpStatus.BAD_GATEWAY, "AI provider returned an empty response");
@@ -84,9 +118,9 @@ public abstract class AbstractProviderService {
 		return content;
 	}
 
-	private String awaitContent(Future<String> future) {
+	protected String awaitContent(Future<?> future) {
 		try {
-			return future.get(PROVIDER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			return future.get(PROVIDER_TIMEOUT_SECONDS, TimeUnit.SECONDS).toString();
 		} catch (TimeoutException e) {
 			future.cancel(true);
 			throw timeout();
@@ -137,7 +171,7 @@ public abstract class AbstractProviderService {
 		return new ApiException(HttpStatus.BAD_GATEWAY, "AI provider error: " + detail);
 	}
 
-	private void validateAnalyzeRequest(MultipartFile file, String jobDescription) {
+	protected void validateAnalyzeRequest(MultipartFile file, String jobDescription) {
 		if (file == null || file.isEmpty()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Resume file is required");
 		}
@@ -167,7 +201,7 @@ public abstract class AbstractProviderService {
 		}
 	}
 
-	private String extractText(MultipartFile file) {
+	protected String extractText(MultipartFile file) {
 		try (InputStream in = file.getInputStream();
 				XWPFDocument document = new XWPFDocument(in);
 				XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
@@ -185,7 +219,7 @@ public abstract class AbstractProviderService {
 		}
 	}
 
-	private String fill(String template, String jobDescription, String resumeText) {
+	protected String fill(String template, String jobDescription, String resumeText) {
 		return template.replace("{JOB_DESCRIPTION}", jobDescription).replace("{RESUME}", resumeText);
 	}
 
