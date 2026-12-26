@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,8 +19,8 @@ import com.resume.analyzer.controller.GeminiInterface;
 @ConditionalOnExpression("'${spring.ai.google.genai.api-key:}'.trim().length() > 0")
 public class GeminiServices extends AbstractProviderService implements GeminiInterface {
 
-	public GeminiServices(@Qualifier("gemini") ChatClient chatClient, ExecutorService executor) {
-		super(chatClient, executor);
+	public GeminiServices(@Qualifier("gemini") ChatClient chatClient, ExecutorService executor, ChatMemory chatMemory) {
+		super(chatClient, executor, chatMemory);
 	}
 
 	@Override

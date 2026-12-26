@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,8 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 public class OllamaServices extends AbstractProviderService implements OllamaInterface {
 
-	protected OllamaServices(ChatClient chatClient, ExecutorService executor) {
-		super(chatClient, executor);
+	protected OllamaServices(ChatClient chatClient, ExecutorService executor, ChatMemory chatMemory) {
+		super(chatClient, executor, chatMemory);
 	}
 
 	@Override
@@ -36,7 +37,7 @@ public class OllamaServices extends AbstractProviderService implements OllamaInt
 
 	@Override
 	public Map<String, Object> analyze(MultipartFile multipartFile, String jobDesc) {
-		return super.analyzeSynchronous(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
+		return super.analyze(multipartFile, jobDesc, DEEPSEEK_RESUME_ANALYSIS_PROMPT, DEEPSEEK_RESUME_REWRITE_PROMPT);
 	}
 
 	@Override

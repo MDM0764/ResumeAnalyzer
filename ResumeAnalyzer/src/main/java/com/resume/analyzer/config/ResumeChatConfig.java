@@ -87,8 +87,8 @@ public class ResumeChatConfig {
 
 	@Bean("gemini")
 	@ConditionalOnExpression("'${spring.ai.google.genai.api-key:}'.trim().length() > 0")
-	ChatClient geminiChatClient(GoogleGenAiChatModel chatModel) {
-		return ChatClient.builder(chatModel).build();
+	ChatClient geminiChatClient(GoogleGenAiChatModel chatModel, @Autowired MessageChatMemoryAdvisor msgChatAdv) {
+		return ChatClient.builder(chatModel).defaultAdvisors(msgChatAdv).build();
 	}
 
 	@Bean
@@ -101,8 +101,8 @@ public class ResumeChatConfig {
 
 	@Bean("deepseek")
 	@ConditionalOnExpression("'${spring.ai.deepseek.api-key:}'.trim().length() > 0")
-	ChatClient deepseekChatClient(DeepSeekChatModel chatModel) {
-		return ChatClient.builder(chatModel).build();
+	ChatClient deepseekChatClient(DeepSeekChatModel chatModel, @Autowired MessageChatMemoryAdvisor msgChatAdv) {
+		return ChatClient.builder(chatModel).defaultAdvisors(msgChatAdv).build();
 	}
 
 	@Bean
@@ -118,8 +118,8 @@ public class ResumeChatConfig {
 
 	@Bean("openrouter")
 	@ConditionalOnExpression("'${spring.ai.openai.api-key:}'.trim().length() > 0")
-	ChatClient openRouterChatClient(OpenAiChatModel chatModel) {
-	    return ChatClient.builder(chatModel).build();
+	ChatClient openRouterChatClient(OpenAiChatModel chatModel, @Autowired MessageChatMemoryAdvisor msgChatAdv) {
+	    return ChatClient.builder(chatModel).defaultAdvisors(msgChatAdv).build();
 	}
 	
 	@Bean()

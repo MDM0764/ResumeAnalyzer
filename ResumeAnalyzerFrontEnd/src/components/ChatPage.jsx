@@ -5,12 +5,45 @@ import useTheme from "../hooks/useTheme";
 import { API_BASE_URL } from "../constants/api";
 import Markdown from 'react-markdown'
 
+const CHAT_META_KEY = "chat_meta";
+
+const readStoredChatMeta = () => {
+  try {
+    const saved = localStorage.getItem(CHAT_META_KEY);
+    return saved ? JSON.parse(saved) : {};
+  } catch {
+    return {};
+  }
+};
+
+const buildAnalysisContext = (analysis) => {
+  if (!analysis || typeof analysis !== "object") return "";
+  const parts = [];
+  const review = analysis.HonestReview || analysis.honestReview;
+  const suggestions = analysis.Suggestions || analysis.suggestions;
+  if (review && review.trim()) parts.push(`Honest Review:\n${review.trim()}`);
+  if (suggestions && suggestions.trim()) parts.push(`Suggestions:\n${suggestions.trim()}`);
+  return parts.join("\n\n");
+};
+
 const ChatPage = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const analysis = location.state?.analysis;
-  const modelName = location.state?.modelName || "Deepseek";
-  const conversationId = location.state?.conversationId;
+  const incomingState = location.state || {};
+  const [chatMeta] = useState(() => {
+    if (incomingState.conversationId || incomingState.analysis) {
+      return {
+        conversationId: incomingState.conversationId,
+        modelName: incomingState.modelName || "Deepseek",
+        fileName: incomingState.fileName,
+        analysis: incomingState.analysis,
+      };
+    }
+    return readStoredChatMeta();
+  });
+  const analysis = chatMeta.analysis;
+  const modelName = chatMeta.modelName || "Deepseek";
+  const conversationId = chatMeta.conversationId;
   const storageKey = conversationId ? `chat_messages_${conversationId}` : "chat_messages";
   const [inputMsg, setInputMsg] = useState("");
   const [messages, setMessages] = useState(() => {
@@ -44,6 +77,17 @@ const ChatPage = (props) => {
     }
   }, [analysis, props]);
 
+  // Persist the analysis/model/conversation so /chat still has context after a refresh
+  useEffect(() => {
+    try {
+      if (location.state?.conversationId || location.state?.analysis) {
+        localStorage.setItem(CHAT_META_KEY, JSON.stringify(chatMeta));
+      }
+    } catch (err) {
+      console.error('Failed to save chat session', err);
+    }
+  }, [chatMeta, location.state]);
+
   // Persist messages under a per-conversation key whenever they change
   useEffect(() => {
     try {
@@ -56,9 +100,16 @@ const ChatPage = (props) => {
   // AI response handler
   const sendMessageToAI = async (text) => {
     try {
+      const payload = {
+        message: text,
+        conversationId,
+        history: messages.slice(-10),
+      };
+      const analysisContext = buildAnalysisContext(analysis);
+      if (analysisContext) payload.context = analysisContext;
       const response = await axios.post(
         `${API_BASE_URL}/v1/chat/${modelName}`,
-        { message: text, conversationId, history: messages.slice(-10) },
+        payload,
         { timeout: 60000 }
       );
       return response;
@@ -260,6 +311,7 @@ const ChatPage = (props) => {
                     console.error("Failed to clear chat history:", err);
                   }
                   localStorage.removeItem(storageKey);
+                  localStorage.removeItem(CHAT_META_KEY);
                   navigate("/");
                 }}
               >

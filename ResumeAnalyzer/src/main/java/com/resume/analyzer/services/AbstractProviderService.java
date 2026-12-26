@@ -14,9 +14,8 @@ import java.util.concurrent.TimeoutException;
 import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.resume.analyzer.web.ApiException;
@@ -40,12 +39,12 @@ public abstract class AbstractProviderService {
 	protected final ChatClient chatClient;
 	protected final ExecutorService executor;
 	
-	private final InMemoryChatMemoryRepository chatMemory;
+	private final ChatMemory chatMemory;
 
-	protected AbstractProviderService(ChatClient chatClient, ExecutorService executor) {
+	protected AbstractProviderService(ChatClient chatClient, ExecutorService executor, ChatMemory chatMemory) {
 		this.chatClient = chatClient;
 		this.executor = executor;
-		this.chatMemory = new InMemoryChatMemoryRepository();
+		this.chatMemory = chatMemory;
 	}
 
 	protected String chat(Map<String, Object> body) {
@@ -56,12 +55,20 @@ public abstract class AbstractProviderService {
 		if (message == null || message.isBlank()) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "message is required");
 		}
-		String prompt = buildPromptWithHistory(body.get("history"), message);
-		Future<String> future = executor.submit(() -> chatClient.prompt().user(prompt).call().content());
+		String conversationId = asString(body.get("conversationId"));
+		if (conversationId == null || conversationId.isBlank()) {
+			conversationId = UUID.randomUUID().toString();
+		}
+		final String convId = conversationId;
+
+		Future<String> future = executor.submit(() ->
+			chatClient.prompt()
+				.user(message)
+				.advisors(a -> a.param(ChatMemory.CONVERSATION_ID, convId))
+				.call().content());
 		return awaitContent(future);
 	}
 
-	@Deprecated // Use when using PRO API Keys
 	protected Map<String, Object> analyze(MultipartFile file, String jobDescription, String analysisPromptTemplate,
 			String rewritePromptTemplate) {
 		validateAnalyzeRequest(file, jobDescription);
@@ -78,36 +85,12 @@ public abstract class AbstractProviderService {
 		return result;
 	}
 	
-	protected Map<String, Object> analyzeSynchronous(MultipartFile file, String jobDescription, String analysisPromptTemplate,
-			String rewritePromptTemplate) {
-		validateAnalyzeRequest(file, jobDescription);
-		String resumeText = extractText(file);
-		String analysisPrompt = fill(analysisPromptTemplate, jobDescription, resumeText);
-		String rewritePrompt = fill(rewritePromptTemplate, jobDescription, resumeText);
-
-		Map<String, Object> result = new ConcurrentHashMap<>();
-		Future<?> analysisFuture = executor.submit(() -> result.put("HonestReview", callProvider(analysisPrompt)));
-		awaitContent(analysisFuture);
-		Future<?> rewriteFuture = executor.submit(() -> result.put("Suggestions", callProvider(rewritePrompt)));
-		awaitContent(rewriteFuture);
-
-		result.put("conversationId", UUID.randomUUID().toString());
-		return result;
-	}
-
 	protected void clear(Map<String, Object> body) {
-		// History lives on the client now, so there is nothing to clear server-side.
-		try {
-			System.out.println("Started Time in Milliseconds: " + System.currentTimeMillis());
-			List<String> convorsations = chatMemory.findConversationIds();
-			convorsations.forEach(x -> chatMemory.deleteByConversationId(x));
-			System.out.println("Ended : " + System.currentTimeMillis());
-		} catch (ResourceAccessException e) { // TODO: handle exception
-			e.printStackTrace();
-
-		} catch (Exception e) {
-			e.printStackTrace();
+		String conversationId = body != null ? asString(body.get("conversationId")) : null;
+		if (conversationId == null || conversationId.isBlank()) {
+			return; // nothing to clear without knowing which conversation
 		}
+		chatMemory.clear(conversationId); // MessageWindowChatMemory exposes this directly
 	}
 
 	protected String callProvider(String prompt) {
@@ -221,27 +204,6 @@ public abstract class AbstractProviderService {
 
 	protected String fill(String template, String jobDescription, String resumeText) {
 		return template.replace("{JOB_DESCRIPTION}", jobDescription).replace("{RESUME}", resumeText);
-	}
-
-	private String buildPromptWithHistory(Object historyObject, String message) {
-		if (!(historyObject instanceof List<?> history) || history.isEmpty()) {
-			return message;
-		}
-		StringBuilder transcript = new StringBuilder();
-		int start = Math.max(0, history.size() - MAX_HISTORY_MESSAGES);
-		for (int i = start; i < history.size(); i++) {
-			if (!(history.get(i) instanceof Map<?, ?> messageMap)) {
-				continue;
-			}
-			String text = asString(messageMap.get("text"));
-			if (text == null || text.isBlank()) {
-				continue;
-			}
-			String sender = asString(messageMap.get("sender"));
-			transcript.append("user".equalsIgnoreCase(sender) ? "User: " : "Assistant: ").append(text).append('\n');
-		}
-		transcript.append("User: ").append(message);
-		return transcript.toString();
 	}
 
 	private static String asString(Object value) {
