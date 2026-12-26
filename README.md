@@ -228,11 +228,11 @@ aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control "no-cache"
 aws cloudfront create-invalidation --distribution-id $DIST_ID --paths "/*"
 ```
 
-The deployed app is served from the CloudFront distribution's default domain (`https://<distribution-id>.cloudfront.net/`).
+The deployed app is served from the CloudFront distribution's default `*.cloudfront.net` domain (currently https://d3n3irg4c40wfp.cloudfront.net/).
 
 ### Deployed limits and settings
 
-- Upload limit: 5 MB per `.docx` file; API Gateway/Lambda request payload limit is 6 MB.
+- Upload limit: 5 MB per `.docx` file; the Lambda synchronous request payload limit is 6 MB.
 - Lambda: `arm64`, 2048 MB memory, 55 s timeout, reserved concurrency 5.
 - CloudFront origin read timeout is 55 s (under the 60 s CloudFront origin timeout ceiling).
 - ECR: image tag immutability enabled, scan on push, keep newest 3 images.
